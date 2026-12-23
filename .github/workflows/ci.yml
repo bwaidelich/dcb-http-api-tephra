@@ -1,0 +1,50 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The version that protobuf-codegen in Cargo.lock asks for, as in the Dockerfile.
+      - name: Install protoc
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/protoc.zip" https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip
+          echo "121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+          echo "PROTOC=$RUNNER_TEMP/protoc/bin/protoc" >> "$GITHUB_ENV"
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+  conformance:
+    runs-on: ubuntu-latest
+    services:
+      tephra:
+        image: git.tqwewe.com/tephra/tephra:latest
+        ports: ["9000:9000"]
+    env:
+      DCB_HTTP_TOKEN: conformance
+      DCB_HTTP_API_TOKEN: conformance
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: dcb-events/dcb-http-api
+          ref: a4a18093a8244ac38ea44044ad98faa9ad67d51f
+          path: dcb-http-api
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: dcb-http-api/conformance
+      - run: docker build -t dcb-http-api-tephra .
+      - run: docker run -d --name gateway --network host -e DCB_HTTP_TOKEN dcb-http-api-tephra --allow-append
+      - run: curl -sS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:8080/
+      - run: node dcb-http-api/conformance/src/cli.js --slow http://127.0.0.1:8080
+      - run: docker logs gateway
+        if: always()
