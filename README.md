@@ -57,14 +57,15 @@ The client library of Tephra generates code with `protoc`, and accepts only the 
 
 ## Docker
 
-The image needs no `protoc` on your machine:
+Every [release](https://github.com/bwaidelich/dcb-http-api-tephra/releases) is published as an image for x86-64 and ARM:
 
 ```bash
-docker build -t dcb-http-api-tephra .
-docker run --rm -p 127.0.0.1:8080:8080 -e DCB_HTTP_TEPHRA=host.docker.internal:9000 dcb-http-api-tephra
+docker run --rm -p 127.0.0.1:8080:8080 -e DCB_HTTP_TEPHRA=host.docker.internal:9000 ghcr.io/bwaidelich/dcb-http-api-tephra
 ```
 
 On Linux, add `--add-host host.docker.internal:host-gateway` and let Tephra listen on an address the container can reach.
+
+To build it yourself, without `protoc` on your machine, run `docker build -t dcb-http-api-tephra .`. The licences of everything in the image are in `/usr/share/doc/dcb-http-api-tephra`.
 
 ## Development
 
@@ -76,6 +77,8 @@ node ../dcb-http-api/conformance/src/cli.js http://127.0.0.1:8080
 ```
 
 The CI runs them against the Docker image, at the commit of the specification that `.github/workflows/ci.yml` names.
+
+To release a version, set it in `Cargo.toml` and `Cargo.lock`, and publish a GitHub release with the tag `v` and that version, such as `v0.1.0`. A workflow then builds the image.
 
 ## Licence
 
