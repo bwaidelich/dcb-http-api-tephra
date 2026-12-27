@@ -40,8 +40,8 @@ The API exposes every event. Before you listen on anything but the loopback inte
 
 An event of Tephra is a type, tags and bytes. The gateway refuses what does not fit, rather than drop it:
 
-- **`id` and `metadata`** are rejected with `400`. Without ids, a repeated append cannot be recognised, so the capability `idempotentAppend` is `false`.
-- **`contentType`** is rejected with `400` unless it is the default: `application/json` for text, `application/octet-stream` for binary data.
+- **`id` and `metadata`** are rejected with `501`, and `GET /` reports the capabilities `eventId` and `metadata` as `false`. Without ids, a repeated append cannot be recognised, so the capability `idempotentAppend` is `false`.
+- **`contentType`** is rejected with `501` unless it is the default: `application/json` for text, `application/octet-stream` for binary data.
 - **Tags** have to be unique within an event and not empty, otherwise the answer is `400`. They come back sorted.
 - **Types and tags** can take up to 65535 bytes each, and a request up to 8 MiB. Anything larger is rejected with `413`.
 - **`recordedAt`** is missing, because Tephra does not record the time.

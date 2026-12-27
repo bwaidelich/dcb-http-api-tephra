@@ -150,7 +150,15 @@ impl Tephra {
 impl EventStore for Tephra {
     const NAME: &'static str = "Tephra";
     /// Without ids, a repeated append cannot be recognised.
-    const CAPABILITIES: Capabilities = Capabilities { idempotent_append: false, read_backwards: true, subscribe: true };
+    const CAPABILITIES: Capabilities = Capabilities {
+        idempotent_append: false,
+        read_backwards: true,
+        subscribe: true,
+        event_id: false,
+        metadata: false,
+        content_type: false,
+        binary_data: true,
+    };
 
     async fn version(&self) -> Option<String> {
         self.stats().await.ok().map(|stats| stats.version)
@@ -245,20 +253,10 @@ fn name_error(error: tephra::NameError) -> StoreError {
     }
 }
 
-/// Refuses what Tephra has no room for.
+/// Tephra has no room for ids, metadata and content types. Events with them do
+/// not get here, because the capabilities say so.
 fn to_event(event: Event) -> Result<tephra::Event, StoreError> {
-    let Event { event_type, tags, data, id, content_type, metadata } = event;
-    let refused = |what| Err(StoreError::Invalid(format!("Tephra cannot store {what}")));
-    if id.is_some() {
-        return refused("the id of an event");
-    }
-    if !metadata.is_empty() {
-        return refused("the metadata of an event");
-    }
-    let default = if std::str::from_utf8(&data).is_ok() { "application/json" } else { "application/octet-stream" };
-    if content_type.is_some_and(|content_type| content_type != default) {
-        return refused(&format!("a content type, so only the default {default} is possible"));
-    }
+    let Event { event_type, tags, data, id: _, content_type: _, metadata: _ } = event;
     tephra::Event::new(event_type, tags, data).map_err(|error| match error {
         tephra::BuildError::Name(error) => name_error(error),
         tephra::BuildError::Tags(error) => StoreError::Invalid(error.to_string()),
@@ -301,20 +299,8 @@ mod tests {
     }
 
     #[test]
-    fn only_default_content_types_are_accepted() {
-        let with = |data, content_type: &str| Event { content_type: Some(content_type.into()), ..event(data) };
-        assert!(!refused(with(b"{}", "application/json")));
-        assert!(!refused(with(b"\xff", "application/octet-stream")));
-        assert!(refused(with(b"{}", "application/octet-stream")));
-        assert!(refused(with(b"\xff", "application/json")));
-        assert!(refused(with(b"{}", "text/plain")));
-    }
-
-    #[test]
     fn what_tephra_cannot_store_is_refused() {
         assert!(!refused(event(b"")));
-        assert!(refused(Event { id: Some("1".into()), ..event(b"") }));
-        assert!(refused(Event { metadata: [("a".into(), "b".into())].into(), ..event(b"") }));
         assert!(refused(Event { tags: vec!["a".into(), "a".into()], ..event(b"") }));
         assert!(refused(Event { tags: vec![String::new()], ..event(b"") }));
         let long = Event { tags: vec!["a".repeat(65536)], ..event(b"") };
